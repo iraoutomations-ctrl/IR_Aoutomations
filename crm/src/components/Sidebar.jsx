@@ -20,7 +20,9 @@ import {
     BookOpen,
     Map,
     LogOut,
-    Activity
+    Activity,
+    CreditCard,
+    Brain
 } from 'lucide-react';
 import { isSupabaseConfigured, db } from '../services/db';
 
@@ -56,7 +58,9 @@ export default function Sidebar({
         { id: 'kanban', label: 'לוח קנבן', icon: Columns },
         { id: 'leads', label: 'רשימת לידים', icon: Users },
         { id: 'projects', label: 'פרויקטים ואוטומציות', icon: Briefcase },
+        { id: 'planner', label: 'סוכן תכנון (AI)', icon: Brain },
         { id: 'calculator', label: 'מחשבון תמחור ו-ROI', icon: Calculator },
+        { id: 'billing', label: 'דוח חיוב חודשי', icon: CreditCard },
         { id: 'docs', label: 'מדריך ודוקומנטציה', icon: BookOpen },
         { id: 'roadmap', label: 'מפת דרכים לאוטומציה', icon: Map },
         { id: 'server_monitor', label: 'ניטור שרתים', icon: Activity },

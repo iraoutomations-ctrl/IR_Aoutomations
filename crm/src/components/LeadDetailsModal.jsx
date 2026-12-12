@@ -41,7 +41,8 @@ import {
     ChevronRight,
     Save,
     Send,
-    MessageCircle
+    MessageCircle,
+    Link2
 } from 'lucide-react';
 import { db } from '../services/db';
 import { downloadTemplate } from '../services/templates';
@@ -218,6 +219,8 @@ export default function LeadDetailsModal({ leadId, onClose, onLeadUpdated }) {
     useModalA11y(modalRef, onClose);
 
     const [lead, setLead] = useState(null);
+    const [activeTab, setActiveTab] = useState('details');
+    const [copiedSignId, setCopiedSignId] = useState(null);
     const [notes, setNotes] = useState([]);
     const [newNote, setNewNote] = useState('');
     const [tasks, setTasks] = useState([]);
@@ -1270,6 +1273,7 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
         async function loadLeadDetails() {
             try {
                 setLoading(true);
+                setActiveTab('details'); // don't carry the previous lead's tab selection over
                 const leadData = await db.getLeadById(leadId);
                 const notesData = await db.getNotes(leadId);
                 const tasksData = await db.getTasks(leadId);
@@ -1383,6 +1387,18 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
         } catch (err) {
             console.error('Error deleting document:', err);
         }
+    };
+
+    // Copies a public, token-gated signing link the client can open with no
+    // CRM login - see SignDocument.jsx / db.getDocumentForSigning.
+    const handleCopySignLink = (doc) => {
+        const link = `${window.location.origin}${window.location.pathname}?sign=${doc.sign_token}`;
+        navigator.clipboard.writeText(link).then(() => {
+            setCopiedSignId(doc.id);
+            setTimeout(() => setCopiedSignId(null), 2000);
+        }).catch(() => {
+            alert('ההעתקה נכשלה. ייתכן שהדפדפן חוסם גישה ללוח ההעתקה.');
+        });
     };
 
     // Drag-drop and file upload for per-automation document slots (Won tab)
@@ -1870,17 +1886,23 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
                         </span>
                     </div>
                     {doc ? (
-                        <span style={{ fontSize: '9px', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 4px', borderRadius: '3px' }}>קיים</span>
+                        doc.signed_at ? (
+                            <span style={{ fontSize: '9px', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 4px', borderRadius: '3px' }} title={`נחתם ע"י ${doc.signed_by_name} ב-${new Date(doc.signed_at).toLocaleString('he-IL')}`}>
+                                ✍️ נחתם
+                            </span>
+                        ) : (
+                            <span style={{ fontSize: '9px', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 4px', borderRadius: '3px' }}>קיים</span>
+                        )
                     ) : (
                         <span style={{ fontSize: '9px', color: '#ef4444', background: 'rgba(239, 68, 68, 0.08)', padding: '1px 4px', borderRadius: '3px' }}>חסר</span>
                     )}
                 </div>
 
                 {doc ? (
-                    <div style={{ 
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', 
-                        background: 'rgba(255,255,255,0.02)', padding: '4px 8px', borderRadius: '4px', 
-                        border: '1px solid rgba(255, 255, 255, 0.03)', marginTop: '2px' 
+                    <div style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        background: 'rgba(255,255,255,0.02)', padding: '4px 8px', borderRadius: '4px',
+                        border: '1px solid rgba(255, 255, 255, 0.03)', marginTop: '2px'
                     }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', overflow: 'hidden', maxWidth: '70%' }}>
                             <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }} title={doc.file_name || doc.name}>{doc.file_name || doc.name}</span>
@@ -1891,6 +1913,11 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
                                 <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-icon" style={{ width: '20px', height: '20px', padding: '0', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="הורד/צפה">
                                     <Download size={9} />
                                 </a>
+                            )}
+                            {doc.sign_token && !doc.signed_at && (
+                                <button type="button" className="btn btn-secondary btn-icon" style={{ width: '20px', height: '20px', padding: '0', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => handleCopySignLink(doc)} title="העתק קישור לחתימה דיגיטלית">
+                                    {copiedSignId === doc.id ? <Check size={9} style={{ color: '#10b981' }} /> : <Link2 size={9} />}
+                                </button>
                             )}
                             <button className="btn btn-danger btn-icon" style={{ width: '20px', height: '20px', padding: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none' }} onClick={() => handleDeleteDocument(doc.id)} title="מחק מסמך">
                                 <Trash2 size={9} />
@@ -2843,7 +2870,41 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
                     </div>
                 ) : (
                     <div className="modal-body" style={{ maxHeight: '80vh', overflowY: 'auto' }}>
-                        <div className="details-grid">
+                        {/* Tab Switcher - keeps the always-relevant CRM basics separate
+                             from the (large, won-only) automations/project dashboard below,
+                             so checking a note doesn't mean scrolling past project tooling. */}
+                        <div style={{ display: 'flex', gap: '4px', marginBottom: '20px', borderBottom: '1px solid var(--border-color)' }}>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('details')}
+                                style={{
+                                    padding: '10px 16px', fontSize: '13px', fontWeight: '600',
+                                    background: 'none', border: 'none', cursor: 'pointer',
+                                    color: activeTab === 'details' ? '#a78bfa' : 'var(--text-muted)',
+                                    borderBottom: activeTab === 'details' ? '2px solid #8b5cf6' : '2px solid transparent',
+                                    marginBottom: '-1px'
+                                }}
+                            >
+                                פרטים, הערות ומשימות
+                            </button>
+                            {lead && lead.status === 'won' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('automation')}
+                                    style={{
+                                        padding: '10px 16px', fontSize: '13px', fontWeight: '600',
+                                        background: 'none', border: 'none', cursor: 'pointer',
+                                        color: activeTab === 'automation' ? '#a78bfa' : 'var(--text-muted)',
+                                        borderBottom: activeTab === 'automation' ? '2px solid #8b5cf6' : '2px solid transparent',
+                                        marginBottom: '-1px'
+                                    }}
+                                >
+                                    אוטומציות ותקלות
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="details-grid" style={{ display: activeTab === 'details' ? undefined : 'none' }}>
                             {/* Column 1: Info and Notes */}
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                                 {/* Basic Info Card */}
@@ -3118,8 +3179,8 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
                                                 style={{ padding: '8px', fontSize: '11.5px', height: '34px' }}
                                             >
                                                 <option value="כללי">אחראי: כללי</option>
-                                                <option value="אורי">אחראי: אורי</option>
-                                                <option value="עידן">אחראי: עידן</option>
+                                                <option value="עילי">אחראי: עילי</option>
+                                                <option value="רון">אחראי: רון</option>
                                             </select>
                                             <select 
                                                 className="form-control"
@@ -3219,7 +3280,7 @@ ${workflowInfo ? `\n${workflowInfo}` : ''}
                              documents live inside the automation rows (Won only). */}
 
                         {/* Won Lead - Automations & Bugs Dashboard */}
-                        {lead && lead.status === 'won' && (
+                        {activeTab === 'automation' && lead && lead.status === 'won' && (
                             <div className="glass-card" style={{ marginTop: '20px', padding: '20px' }}>
                                 <h3 style={{ fontSize: '14px', marginBottom: '16px', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px', color: 'var(--text-light)' }}>
                                     לוח בקרה לפרויקט: אוטומציות ותקלות

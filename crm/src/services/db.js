@@ -336,11 +336,11 @@ const INITIAL_MOCK_SERVER_METRICS = Array.from({ length: 24 }, (_, i) => {
 });
 
 const INITIAL_MOCK_SERVER_CONTAINERS = [
-    { id: 'n8n-prod', name: 'N8N Production', status: 'running', cpu_percent: 1.2, ram_bytes: 345000000, updated_at: new Date().toISOString() },
-    { id: 'n8n-dev', name: 'N8N Development', status: 'running', cpu_percent: 0.4, ram_bytes: 290000000, updated_at: new Date().toISOString() },
-    { id: 'supabase-db', name: 'PostgreSQL Database', status: 'running', cpu_percent: 2.1, ram_bytes: 512000000, updated_at: new Date().toISOString() },
-    { id: 'redis-cache', name: 'Redis Cache', status: 'running', cpu_percent: 0.1, ram_bytes: 64000000, updated_at: new Date().toISOString() },
-    { id: 'coolify', name: 'Coolify Console', status: 'running', cpu_percent: 0.8, ram_bytes: 180000000, updated_at: new Date().toISOString() }
+    { id: 'n8n-prod', name: 'N8N Production', status: 'running', cpu_percent: 1.2, ram_bytes: 345000000, service_group: 'n8n-production', service_role: 'app', exposed_url: 'n8n.example.com', updated_at: new Date().toISOString() },
+    { id: 'supabase-db', name: 'PostgreSQL Database', status: 'running', cpu_percent: 2.1, ram_bytes: 512000000, service_group: 'n8n-production', service_role: 'postgres', exposed_url: null, updated_at: new Date().toISOString() },
+    { id: 'redis-cache', name: 'Redis Cache', status: 'running', cpu_percent: 0.1, ram_bytes: 64000000, service_group: 'n8n-production', service_role: 'redis', exposed_url: null, updated_at: new Date().toISOString() },
+    { id: 'n8n-dev', name: 'N8N Development', status: 'running', cpu_percent: 0.4, ram_bytes: 290000000, service_group: 'n8n-development', service_role: 'app', exposed_url: null, updated_at: new Date().toISOString() },
+    { id: 'coolify', name: 'Coolify Console', status: 'running', cpu_percent: 0.8, ram_bytes: 180000000, service_group: 'Coolify Platform', service_role: 'coolify', exposed_url: null, updated_at: new Date().toISOString() }
 ];
 
 const INITIAL_MOCK_AUTOMATION_RUNS = [
@@ -1107,6 +1107,69 @@ export const db = {
     },
 
     // --------------------------------------------------
+    // AUTOMATION SPECS (Planner Agent - AI agents system, Phase 1)
+    // The structured Spec is the single source of truth downstream agents build
+    // from. See docs/ai-agents-architecture.md.
+    // --------------------------------------------------
+    async createAutomationSpec({ lead_id, title, source_text, spec, action_items, model_used }) {
+        if (!isSupabaseConfigured) throw new Error('סוכן התכנון דורש חיבור Supabase פעיל.');
+        const { data, error } = await supabase
+            .from('automation_specs')
+            .insert([{
+                lead_id: lead_id || null,
+                title: title || '',
+                source_text: source_text || '',
+                spec: spec || {},
+                action_items: action_items || [],
+                model_used: model_used || null,
+                status: 'awaiting_approval',
+                generated_at: new Date().toISOString()
+            }])
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
+    },
+
+    async getAutomationSpecs(leadId = null) {
+        if (!isSupabaseConfigured) return [];
+        let query = supabase.from('automation_specs').select('*');
+        if (leadId) query = query.eq('lead_id', leadId);
+        const { data, error } = await query.order('created_at', { ascending: false });
+        if (error) throw error;
+        return data || [];
+    },
+
+    async updateAutomationSpec(id, patch) {
+        if (!isSupabaseConfigured) throw new Error('סוכן התכנון דורש חיבור Supabase פעיל.');
+        const { data, error } = await supabase
+            .from('automation_specs')
+            .update(patch)
+            .eq('id', id)
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
+    },
+
+    async deleteAutomationSpec(id) {
+        if (!isSupabaseConfigured) throw new Error('סוכן התכנון דורש חיבור Supabase פעיל.');
+        const { error } = await supabase.from('automation_specs').delete().eq('id', id);
+        if (error) throw error;
+        return true;
+    },
+
+    // --------------------------------------------------
+    // MONTHLY BILLING SUMMARY (usage/overage review report - not a real invoice/charge)
+    // --------------------------------------------------
+    async getMonthlyBillingSummary(monthStart) {
+        if (!isSupabaseConfigured) return [];
+        const { data, error } = await supabase.rpc('get_monthly_billing_summary', { p_month_start: monthStart });
+        if (error) throw error;
+        return data || [];
+    },
+
+    // --------------------------------------------------
     // AUTOMATIONS ACTIONS
     // --------------------------------------------------
     async getAutomations(leadId = null) {
@@ -1851,6 +1914,23 @@ export const db = {
             const stats = getLocalData(STORAGE_KEYS.AUTOMATION_DAILY_STATS, INITIAL_MOCK_AUTOMATION_DAILY_STATS);
             return stats.filter(s => s.automation_id === automationId).sort((a, b) => a.date.localeCompare(b.date));
         }
+    },
+
+    // --------------------------------------------------
+    // DOCUMENT E-SIGNATURE (public, token-gated - callable with no login)
+    // --------------------------------------------------
+    async getDocumentForSigning(token) {
+        if (!isSupabaseConfigured) throw new Error("חתימת מסמכים דורשת חיבור Supabase פעיל.");
+        const { data, error } = await supabase.rpc('get_document_for_signing', { p_token: token });
+        if (error) throw error;
+        return data;
+    },
+
+    async signDocument(token, signerName) {
+        if (!isSupabaseConfigured) throw new Error("חתימת מסמכים דורשת חיבור Supabase פעיל.");
+        const { data, error } = await supabase.rpc('sign_document', { p_token: token, p_signer_name: signerName });
+        if (error) throw error;
+        return data;
     },
 
     // --------------------------------------------------

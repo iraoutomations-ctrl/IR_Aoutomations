@@ -95,27 +95,27 @@ export default function Roadmap() {
             id: 'auto_docs',
             title: '6. מחולל מסמכים וחתימות דיגיטליות (Auto-Doc & E-Sign)',
             category: 'sales',
-            status: 'planned',
+            status: 'completed',
             icon: FileText,
-            percentage: 0,
-            description: 'יצירה אוטומטית של הצעות מחיר, NDA, וחוזים בפורמט PDF על בסיס נתוני הליד ושילוב מנגנון חתימה דיגיטלית ב-WhatsApp/Email.',
-            integration: 'קוביית N8N המאזינה לשינוי שלב ב-CRM, מרכיבה PDF באמצעות HTML template, ושולחת אותו דרך API של שירות חתימות (כמו DocuSign או SignNow).',
-            value: 'קיצור זמן סגירת העסקאות (Sales Cycle) וביטול הצורך ביצירת מסמכים ידנית.',
-            supabase: 'documents, leads (עדכון סטטוס אוטומטי בחתימה).',
-            n8n: 'מאזין ל-Supabase Webhook ➔ קוביית PDF Generator ➔ קוביית E-Sign API ➔ שליחת קישור ב-WhatsApp.'
+            percentage: 100,
+            description: 'יצירה אוטומטית של הצעות מחיר, NDA וחוזים (כולל מספר אוטומציות בהצעה אחת מאוחדת) על בסיס נתוני הליד ומחשבון התמחור, וחתימה אלקטרונית עצמאית (לא שירות חיצוני בתשלום) דרך קישור ציבורי ללא צורך בהתחברות ללקוח.',
+            integration: 'ה-CRM מרכיב HTML מתבנית (aiDocGenerator.js) ומעלה אותו כקובץ ל-Storage. חתימה מתבצעת דרך קישור ‎/?sign=<token>‎ המוגש ע"י SignDocument.jsx (בעקיפת מסך ההתחברות) - הטוקן הבלתי-ניתן-לניחוש הוא ההרשאה היחידה. חתימה נרשמת עם שם, IP וזמן ב-documents.',
+            value: 'קיצור זמן סגירת העסקאות (Sales Cycle) וביטול הצורך ביצירת מסמכים וחתימה ידנית, ללא תלות/עלות של שירות E-Sign חיצוני.',
+            supabase: 'documents (sign_token, signed_at, signed_by_name, signed_ip, signed_user_agent), get_document_for_signing ו-sign_document RPCs (anon-accessible, מוגנים ב-token).',
+            n8n: 'אין צורך - כל התהליך מיושם ישירות ב-CRM (React + Supabase RPC).'
         },
         {
             id: 'metered_billing',
             title: '7. הפקת חשבוניות וסליקה לפי שימוש (Metered Billing)',
             category: 'sales',
-            status: 'planned',
+            status: 'in_progress',
             icon: CreditCard,
-            percentage: 0,
-            description: 'חישוב אוטומטי של עלות הריטיינר החודשי + עלויות החריגה (Overage) בסוף החודש, הפקת חשבונית ושליחת קישור לסליקה.',
-            integration: 'וורקפלו מתוזמן ב-N8N הסורק את כמות הריצות בטבלת automation_daily_stats, מחשב חריגות מול ה-runs_goal, פונה ל-API של מערכת חשבוניות ומחולל קישור סליקה של Stripe.',
-            value: 'חיוב מדויק ואוטומטי ללא התעסקות של הנהלת חשבונות ידנית בסוף החודש.',
-            supabase: 'automation_daily_stats, automations (runs_goal, custom_overage_rate).',
-            n8n: 'טריגר תזמון חודשי ➔ שליפת נתונים מ-Supabase ➔ חישוב מתמטי ב-Code node ➔ הפקת חשבונית ➔ Stripe payment link ➔ שליחה ב-WhatsApp.'
+            percentage: 50,
+            description: 'דוח סקירת שימוש חודשי (ריטיינר + חריגות) לכל אוטומציה פעילה, לצפייה ידנית לפני הכנת חשבונית - עדיין ללא הפקת חשבונית אמיתית או סליקה בפועל (Stripe), בכוונה: העסק עדיין לא רשום כעוסק, כך שגבייה אוטומטית אמיתית תמתין לכך.',
+            integration: 'עמוד CRM ייעודי (דוח חיוב חודשי) הקורא ל-RPC ‎get_monthly_billing_summary‎ - מחשב שימוש חודש-עד-כה משילוב automation_daily_stats (ימים שכבר עברו aggregation) + automation_runs (היום, שעדיין לא עבר rollup), מול runs_goal/extra_runs_allowance/custom_overage_rate. כפתור העתקה מכין סיכום טקסטואלי לשליחה ידנית ללקוח.',
+            value: 'חוסך את החישוב הידני של חריגות בסוף כל חודש; מכין את הקרקע להפקת חשבוניות/סליקה אוטומטית ברגע שהעסק יירשם.',
+            supabase: 'get_monthly_billing_summary RPC (authenticated בלבד), automations, automation_daily_stats, automation_runs.',
+            n8n: 'אין צורך - מיושם ישירות ב-CRM. השלב הבא (הפקת חשבונית + Stripe payment link) יידרש N8N ברגע שיהיה עוסק רשום.'
         },
         {
             id: 'client_portal',
@@ -201,12 +201,12 @@ export default function Roadmap() {
             category: 'core',
             status: 'in_progress',
             icon: Cpu,
-            percentage: 10,
-            description: 'סוכן AI המקבל את סיכום שיחת האיפיון של הלקוח מחלון ייעודי ב-CRM, מציע אוטומציות לאישור המשתמש ומייצר מפרט טכני מובנה (JSON Spec) הכולל טריגרים ושלבי עיבוד.',
-            integration: 'הסוכן רץ בשרת Hetzner, מתחבר ב-API ל-CRM ושולח הצעות לאישור אנושי מובנה (Human-in-the-loop) לפני העברה לבנייה.',
-            value: 'מייתר לחלוטין אפיון טכני ידני ראשוני ומקצר דרסטית את תחילת העבודה.',
-            supabase: 'leads, automations, spec_templates.',
-            n8n: 'CRM Webhooks לשליחת האפיון והחזרת ההצעות.'
+            percentage: 85,
+            description: 'סוכן AI המקבל אפיון גולמי (סיכום שיחה עם הלקוח) בעמוד ייעודי ב-CRM, ומפיק ממנו תוכנית בנייה טכנית מובנית: לכל אוטומציה — טריגר, זרימה, מערכות מעורבות, סיווג אופן בנייה (n8n סטנדרטי / n8n+קוד / שירות מותאם) ורמת מורכבות. בנוסף מפיק רשימת משימות שבעל העסק צריך לספק (חשבונות, מפתחות, גישות) ושאלות פתוחות להבהרה מול הלקוח.',
+            integration: 'ה-CRM שולח את האפיון ל-webhook ייעודי ב-n8n ("Planner Agent - Claude", מאובטח ב-Secret) שקורא ל-Claude Sonnet 5 עם פלט JSON מובנה (Structured Outputs) וחשיבה אדפטיבית - הפתרון ל-CORS שחוסם קריאה ישירה מהדפדפן ל-Anthropic, תוך ניצול n8n שכבר רץ על השרת ואין לו מגבלת זמן ריצה כמו Edge Function. ה-Spec נשמר ב-automation_specs ועובר שער אישור אנושי מפורש לפני שסוכני הבנייה יצרכו אותו.',
+            value: 'מייתר את האפיון הטכני הידני הראשוני, ומייצר מקור אמת יחיד (Spec) שכל שאר הסוכנים — בנייה, QA, מסמכים ותחזוקה — יבנו וייבדקו לפיו.',
+            supabase: 'automation_specs (spec + action_items כ-jsonb, RLS ל-authenticated בלבד), leads.',
+            n8n: 'Workflow "Planner Agent - Claude": Webhook מאובטח ב-Secret ➔ בניית בקשה ל-Claude (system prompt + schema) ➔ קריאת HTTP ל-Anthropic ➔ פענוח ונרמול תשובה ➔ Respond to Webhook. שלב 2 (בנאי/QA) יעבוד מול n8n REST API בנוסף.'
         },
         {
             id: 'agent_builder_qa',
@@ -233,6 +233,19 @@ export default function Roadmap() {
             value: 'שרידות (Uptime) מקסימלית של האוטומציות ללא צורך במעורבות אנושית בשעות הלילה.',
             supabase: 'automation_runs, system_alerts, agent_healing_budgets.',
             n8n: 'Error Trigger Workflow ➔ API Updates.'
+        },
+        {
+            id: 'db_backups',
+            title: '17. גיבוי אוטומטי יומי של בסיס הנתונים (Automated DB Backups)',
+            category: 'ops',
+            status: 'completed',
+            icon: Database,
+            percentage: 100,
+            description: 'גיבוי לוגי מלא (pg_dump) של בסיס הנתונים של ה-CRM, מופק כל לילה ונשלח כקובץ מצורף למייל הבעלים - רשת ביטחון עצמאית שאינה תלויה בגיבויים המובנים של Supabase (שאינם כלולים בחבילת ה-Free Tier).',
+            integration: 'וורקפלו N8N מתוזמן (03:00) המריץ pg_dump בחיבור SSH לשרת ה-Hetzner מול ה-Postgres של Supabase, דוחס את הקובץ (gzip), מוריד אותו ל-n8n ושולח אותו במייל דרך Gmail.',
+            value: 'הגנה מפני אובדן נתונים קטסטרופלי (מחיקה בטעות, תקלת ספק) ללא עלות נוספת - כל המידע העסקי הקריטי (לידים, חוזים, חתימות) מגובה במקום נפרד ועצמאי.',
+            supabase: 'אין טבלאות חדשות - קורא ישירות מה-DB דרך חיבור Postgres חיצוני.',
+            n8n: 'Schedule Trigger (03:00) ➔ SSH: pg_dump + gzip ➔ SSH: Download File ➔ Gmail: Send with attachment.'
         }
     ];
 

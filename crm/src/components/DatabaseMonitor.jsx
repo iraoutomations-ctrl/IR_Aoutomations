@@ -94,6 +94,13 @@ DECLARE
     v_db_size BIGINT;
     v_tables JSONB;
 BEGIN
+    -- Called directly from the logged-in CRM frontend, so gate on a real
+    -- session - without this, anyone holding the public anon key could read
+    -- full database size/table metrics.
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT pg_database_size(current_database()) INTO v_db_size;
     SELECT json_agg(json_build_object(
         'table_name', t.table_name,
@@ -110,6 +117,10 @@ RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
     v_cron_jobs JSONB;
 BEGIN
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     BEGIN
         SELECT json_agg(json_build_object(
             'jobid', j.jobid, 'jobname', j.jobname, 'schedule', j.schedule, 'active', j.active,
@@ -119,6 +130,16 @@ BEGIN
         ))::JSONB INTO v_cron_jobs FROM cron.job j;
     EXCEPTION WHEN OTHERS THEN v_cron_jobs := '[]'::jsonb; END;
     RETURN COALESCE(v_cron_jobs, '[]'::jsonb);
+END; $$;
+
+-- הכפתור "הפעל ניקוי וארכוב ידנית" קורא לפונקציה הבאה:
+CREATE OR REPLACE FUNCTION run_daily_automation_rollup()
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    PERFORM public.aggregate_and_purge_runs((current_date - 1)::date);
 END; $$;`;
 
     const copySqlToClipboard = () => {

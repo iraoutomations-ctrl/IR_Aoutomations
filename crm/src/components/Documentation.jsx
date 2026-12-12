@@ -107,7 +107,7 @@ export default function Documentation() {
         },
         documents: {
             title: "documents (טבלת ניהול מסמכים וקבצים)",
-            description: "טבלת מטא-דאטה לקבצים המועלים למערכת. הקבצים עצמם נשמרים ב-Supabase Storage Bucket בשם 'documents'.",
+            description: "טבלת מטא-דאטה לקבצים המועלים למערכת. הקבצים עצמם נשמרים ב-Supabase Storage Bucket בשם 'documents'. RLS מגביל SELECT/INSERT/UPDATE/DELETE ל-authenticated בלבד - מסמך נגיש לצד חיצוני רק דרך הקישור המוגן ב-token (ראה sign_token).",
             columns: [
                 { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה ייחודי של הרשומה." },
                 { name: "created_at", type: "TIMESTAMPTZ", key: "", desc: "מועד העלאת הקובץ." },
@@ -117,8 +117,29 @@ export default function Documentation() {
                 { name: "type", type: "TEXT (NOT NULL)", key: "", desc: "סוג המסמך (proposal - הצעת מחיר, contract - חוזה, nda - סודיות, spec - אפיון, credentials - גישות, handover - מסירה)." },
                 { name: "file_name", type: "TEXT (NOT NULL)", key: "", desc: "שם הקובץ הפיזי במערכת הקבצים." },
                 { name: "file_size", type: "INTEGER (NOT NULL)", key: "", desc: "גודל הקובץ בבייטים." },
-                { name: "file_type", type: "TEXT (NOT NULL)", key: "", desc: "פורמט הקובץ (mime-type, למשל: application/pdf)." },
-                { name: "file_url", type: "TEXT (NOT NULL)", key: "", desc: "כתובת ה-URL הציבורית להורדה ישירה מתוך ה-Storage Bucket." }
+                { name: "file_url", type: "TEXT (NOT NULL)", key: "", desc: "כתובת ה-URL הציבורית להורדה ישירה מתוך ה-Storage Bucket." },
+                { name: "sign_token", type: "TEXT", key: "Unique", desc: "טוקן אקראי בלתי-ניתן-לניחוש (ברירת מחדל: gen_random_uuid()) המהווה את מנגנון ההרשאה לקישור החתימה הציבורי /?sign=<token>." },
+                { name: "signed_at", type: "TIMESTAMPTZ", key: "", desc: "מועד החתימה האלקטרונית; NULL כל עוד לא נחתם." },
+                { name: "signed_by_name", type: "TEXT", key: "", desc: "השם שהקליד החותם בעת האישור." },
+                { name: "signed_ip", type: "TEXT", key: "", desc: "כתובת ה-IP של החותם, לצורך תיעוד/הוכחה." },
+                { name: "signed_user_agent", type: "TEXT", key: "", desc: "User-Agent של דפדפן החותם, לצורך תיעוד/הוכחה." }
+            ]
+        },
+        automation_specs: {
+            title: "automation_specs (תוכניות סוכן התכנון)",
+            description: "התוצר של סוכן התכנון (AI) — מקור האמת היחיד שממנו סוכני הבנייה, ה-QA והמסמכים יעבדו (שלב 2 במערכת הסוכנים). RLS מגביל ל-authenticated בלבד: זהו מידע עסקי פנימי שלא נחשף ל-anon.",
+            columns: [
+                { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה ייחודי של התוכנית." },
+                { name: "created_at", type: "TIMESTAMPTZ", key: "", desc: "מועד יצירת התוכנית." },
+                { name: "updated_at", type: "TIMESTAMPTZ", key: "", desc: "מועד עדכון אחרון (מתעדכן אוטומטית בטריגר)." },
+                { name: "lead_id", type: "UUID", key: "Foreign Key", desc: "הליד/לקוח שהתוכנית שייכת לו (ON DELETE CASCADE). יכול להיות NULL לתוכנית כללית." },
+                { name: "title", type: "TEXT", key: "", desc: "כותרת התוכנית לזיהוי מהיר ברשימה." },
+                { name: "source_text", type: "TEXT", key: "", desc: "האפיון הגולמי המקורי שהודבק — נשמר לצורך מעקב ושחזור." },
+                { name: "status", type: "TEXT", key: "", desc: "מצב התוכנית: awaiting_approval (ממתין לאישור), approved (אושר — משמש את סוכני הבנייה), rejected (נדחה)." },
+                { name: "spec", type: "JSONB", key: "", desc: "ה-Spec המובנה: { summary, automations: [{name, description, trigger, flow, systems, build_type, custom_code_notes, estimated_runs_monthly, complexity}], open_questions }." },
+                { name: "action_items", type: "JSONB", key: "", desc: "משימות שבעל העסק צריך לספק לפני הבנייה: [{id, task, category, done}] — category אחד מ: account / api_key / access / info / other." },
+                { name: "model_used", type: "TEXT", key: "", desc: "המודל שהפיק את התוכנית, לצורך מעקב איכות." },
+                { name: "generated_at", type: "TIMESTAMPTZ", key: "", desc: "מועד ההפקה בפועל ע\"י המודל." }
             ]
         },
         automation_daily_stats: {
@@ -127,17 +148,17 @@ export default function Documentation() {
             columns: [
                 { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה ייחודי של הרשומה." },
                 { name: "automation_id", type: "UUID", key: "Foreign Key", desc: "מקשר לאוטומציה המשויכת." },
-                { name: "stat_date", type: "DATE (NOT NULL)", key: "Unique Composite", desc: "תאריך היום המשויך (בשילוב עם automation_id)." },
+                { name: "date", type: "DATE (NOT NULL)", key: "Unique Composite", desc: "תאריך היום המשויך (בשילוב עם automation_id)." },
                 { name: "total_runs", type: "INTEGER (NOT NULL)", key: "", desc: "סך הריצות שבוצעו באותו יום." },
                 { name: "success_runs", type: "INTEGER (NOT NULL)", key: "", desc: "סך הריצות המוצלחות באותו יום." },
                 { name: "warning_runs", type: "INTEGER (NOT NULL)", key: "", desc: "סך הריצות עם אזהרות (Fallback) באותו יום." },
                 { name: "error_runs", type: "INTEGER (NOT NULL)", key: "", desc: "סך הריצות שכשלו באותו יום." },
-                { name: "average_duration_ms", type: "INTEGER (NOT NULL)", key: "", desc: "ממוצע משך זמן ריצה של הרצות מוצלחות באותו יום." },
+                { name: "avg_duration_ms", type: "INTEGER (NOT NULL)", key: "", desc: "ממוצע משך זמן ריצה של הרצות מוצלחות באותו יום." },
                 { name: "hourly_success", type: "INTEGER[] (24)", key: "", desc: "מערך באורך 24 ערכים לרישום כמות הריצות המוצלחות בכל שעה ביממה." },
                 { name: "hourly_warning", type: "INTEGER[] (24)", key: "", desc: "מערך באורך 24 ערכים לרישום כמות ריצות האזהרה בכל שעה ביממה." },
                 { name: "hourly_error", type: "INTEGER[] (24)", key: "", desc: "מערך באורך 24 ערכים לרישום כמות ריצות הכשל בכל שעה ביממה." },
-                { name: "error_breakdown", type: "JSONB", key: "", desc: "אובייקט JSON המקטלג סוגי שגיאות וכמות מופעים שלהן (למשל: {'404': 2})." },
-                { name: "warning_breakdown", type: "JSONB", key: "", desc: "אובייקט JSON המקטלג סוגי אזהרות וכמות מופעים שלהן." }
+                { name: "error_types", type: "JSONB", key: "", desc: "אובייקט JSON המקטלג סוגי שגיאות וכמות מופעים שלהן (למשל: {'404': 2})." },
+                { name: "warning_types", type: "JSONB", key: "", desc: "אובייקט JSON המקטלג סוגי אזהרות וכמות מופעים שלהן." }
             ]
         },
         tasks: {
@@ -170,16 +191,79 @@ export default function Documentation() {
         },
         system_alerts: {
             title: "system_alerts (טבלת התראות מערכת)",
-            description: "רישום התראות N8N כלליות, כשלים מנטר השגיאות והודעות מערכת המוזרמות ישירות לדפדפן בזמן אמת.",
+            description: "רישום התראות N8N כלליות, כשלים מנטר השגיאות והודעות מערכת המוזרמות ישירות לדפדפן בזמן אמת. שורות מסוג error שעדיין לא נשלחו נסרקות כל 2 דקות ע\"י מפיץ ההתראות לטלגרם (Critical Alert Dispatcher).",
             columns: [
                 { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה התראה ייחודי." },
                 { name: "created_at", type: "TIMESTAMPTZ", key: "", desc: "מועד יצירת ההתראה." },
                 { name: "title", type: "TEXT (NOT NULL)", key: "", desc: "כותרת ההתראה (למשל: '🚨 תקלה בוורקפלו: IR AI Bot')." },
                 { name: "message", type: "TEXT (NOT NULL)", key: "", desc: "תיאור התקלה או ההתראה לפרטים." },
-                { name: "type", type: "TEXT (NOT NULL)", key: "", desc: "סוג ההתראה (success, warning, error, info)." },
+                { name: "type", type: "TEXT (NOT NULL)", key: "", desc: "סוג ההתראה (success, warning, error, info). רק error מופץ לטלגרם." },
                 { name: "read", type: "BOOLEAN (NOT NULL)", key: "", desc: "האם המשתמש קרא את ההתראה במגירת ההתראות." },
                 { name: "n8n_workflow_id", type: "TEXT", key: "", desc: "מזהה ה-Workflow שיצר את ההתראה." },
-                { name: "duration_ms", type: "INTEGER", key: "", desc: "זמן הריצה של ה-Workflow במידה וההתראה מתעדת ריצה מוצלחת/אזהרה." }
+                { name: "duration_ms", type: "INTEGER", key: "", desc: "זמן הריצה של ה-Workflow במידה וההתראה מתעדת ריצה מוצלחת/אזהרה." },
+                { name: "notified_at", type: "TIMESTAMPTZ", key: "", desc: "מועד שליחת ההתראה לטלגרם; NULL כל עוד לא נשלחה." }
+            ]
+        },
+        server_metrics: {
+            title: "server_metrics (טבלת מדדי שרת)",
+            description: "נקודת מדידה כל 5 דקות של CPU/RAM/דיסק בשרת ה-Hetzner, נאספת ע\"י workflow ה-SSH Monitor. משמשת את גרפי המגמות בניטור שרתים.",
+            columns: [
+                { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה מדידה ייחודי." },
+                { name: "created_at", type: "TIMESTAMPTZ", key: "", desc: "מועד המדידה." },
+                { name: "cpu_usage", type: "NUMERIC", key: "", desc: "אחוז ניצול מעבד." },
+                { name: "ram_usage", type: "NUMERIC", key: "", desc: "אחוז ניצול זיכרון." },
+                { name: "disk_usage", type: "NUMERIC", key: "", desc: "אחוז ניצול דיסק." },
+                { name: "cpu_cores", type: "INTEGER", key: "", desc: "מספר ליבות המעבד." },
+                { name: "cpu_model", type: "TEXT", key: "", desc: "דגם המעבד." },
+                { name: "ram_total", type: "BIGINT", key: "", desc: "סך זיכרון RAM בבתים." },
+                { name: "disk_total", type: "BIGINT", key: "", desc: "סך שטח דיסק בבתים." }
+            ]
+        },
+        server_containers: {
+            title: "server_containers (טבלת קונטיינרים)",
+            description: "משקפת תמונת מצב עדכנית של קונטיינרי ה-Docker הרצים כרגע בשרת - כל ריצה של ה-SSH Monitor מוחקת שורות שלא דווחו יותר, כך שהטבלה תמיד תואמת את המצב האמיתי (ולא נערמת עם קונטיינרים ישנים ממחיקות/פריסות קודמות).",
+            columns: [
+                { name: "id", type: "TEXT", key: "Primary Key", desc: "שם הקונטיינר הגולמי ב-Docker." },
+                { name: "name", type: "TEXT", key: "", desc: "שם הקונטיינר (זהה ל-id)." },
+                { name: "status", type: "TEXT", key: "", desc: "מצב הקונטיינר (running, exited, restarting, created, paused)." },
+                { name: "cpu_percent", type: "NUMERIC", key: "", desc: "אחוז ניצול מעבד נוכחי של הקונטיינר." },
+                { name: "ram_bytes", type: "BIGINT", key: "", desc: "צריכת זיכרון נוכחית בבתים." },
+                { name: "service_group", type: "TEXT", key: "", desc: "שם המחסנית/השירות ב-Coolify שהקונטיינר שייך אליו (נגזר מתגית coolify.resourceName), למשל 'studio-n8n'." },
+                { name: "service_role", type: "TEXT", key: "", desc: "התפקיד של הקונטיינר בתוך המחסנית (app, postgres, redis וכו')." },
+                { name: "exposed_url", type: "TEXT", key: "", desc: "הדומיין הציבורי שהקונטיינר חשוף דרכו, אם קיים (נגזר מתגית Traefik)." },
+                { name: "updated_at", type: "TIMESTAMPTZ", key: "", desc: "מועד הדיווח האחרון." }
+            ]
+        },
+        server_alerts: {
+            title: "server_alerts (טבלת התראות שרת)",
+            description: "התראות על עומס משאבים חריג או קונטיינר שקרס/יצא, נכתבות ע\"י ה-SSH Monitor. שורות מסוג error מופצות לטלגרם כמו system_alerts.",
+            columns: [
+                { name: "id", type: "UUID", key: "Primary Key", desc: "מזהה התראה ייחודי." },
+                { name: "created_at", type: "TIMESTAMPTZ", key: "", desc: "מועד יצירת ההתראה." },
+                { name: "title", type: "TEXT (NOT NULL)", key: "", desc: "כותרת ההתראה." },
+                { name: "message", type: "TEXT (NOT NULL)", key: "", desc: "תיאור ההתראה." },
+                { name: "type", type: "TEXT (NOT NULL)", key: "", desc: "success, warning או error." },
+                { name: "read", type: "BOOLEAN (NOT NULL)", key: "", desc: "האם נקראה בממשק." },
+                { name: "container_id", type: "TEXT", key: "", desc: "מזהה הקונטיינר שקשור להתראה, אם רלוונטי." },
+                { name: "metric_value", type: "NUMERIC", key: "", desc: "ערך המדד שחרג (אחוז CPU/RAM/דיסק), אם רלוונטי." },
+                { name: "notified_at", type: "TIMESTAMPTZ", key: "", desc: "מועד שליחת ההתראה לטלגרם; NULL כל עוד לא נשלחה." }
+            ]
+        },
+        app_secrets: {
+            title: "app_secrets (טבלת סודות פנימיים)",
+            description: "מאחסנת את ה-shared secret שכל קריאת n8n→Supabase (RPC מוגן) חייבת לשלוח בכותרת X-Automation-Secret. לא נגישה לקריאה מהפרונטאנד.",
+            columns: [
+                { name: "key", type: "TEXT", key: "Primary Key", desc: "שם הסוד, כרגע רק 'automation_secret'." },
+                { name: "value", type: "TEXT", key: "", desc: "הערך הסודי עצמו." }
+            ]
+        },
+        db_monitor_alert_state: {
+            title: "db_monitor_alert_state (טבלת מצב פנימי לניטור DB)",
+            description: "טבלת עזר פנימית בלבד (לא נגישה מבחוץ) שזוכרת אילו תנאי בריאות DB כבר פעילים, כדי ש-check_db_health_and_alert תתריע רק במעבר למצב בעייתי ולא בכל בדיקה (כל 15 דקות).",
+            columns: [
+                { name: "check_key", type: "TEXT", key: "Primary Key", desc: "מזהה התנאי הנבדק (db_size_warning, db_size_critical, cron_failed:<jobid>)." },
+                { name: "is_active", type: "BOOLEAN (NOT NULL)", key: "", desc: "האם התנאי פעיל כרגע." },
+                { name: "updated_at", type: "TIMESTAMPTZ (NOT NULL)", key: "", desc: "מועד העדכון האחרון." }
             ]
         }
     };
@@ -293,27 +377,32 @@ CREATE TABLE IF NOT EXISTS documents (
     type TEXT NOT NULL, -- proposal, contract, nda, spec, credentials, handover
     file_name TEXT NOT NULL,
     file_size INTEGER NOT NULL,
-    file_type TEXT NOT NULL,
-    file_url TEXT NOT NULL
+    file_url TEXT NOT NULL,
+    -- חתימה אלקטרונית (ציבורית, מוגנת ב-token - ראה סעיף 20)
+    sign_token TEXT UNIQUE DEFAULT gen_random_uuid()::text,
+    signed_at TIMESTAMP WITH TIME ZONE,
+    signed_by_name TEXT,
+    signed_ip TEXT,
+    signed_user_agent TEXT
 );
 
 -- 9. טבלת סטטיסטיקות אגרגציה יומיות (automation_daily_stats)
 CREATE TABLE IF NOT EXISTS automation_daily_stats (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     automation_id UUID REFERENCES automations(id) ON DELETE CASCADE NOT NULL,
-    stat_date DATE NOT NULL,
+    date DATE NOT NULL,
     total_runs INTEGER DEFAULT 0 NOT NULL,
     success_runs INTEGER DEFAULT 0 NOT NULL,
     warning_runs INTEGER DEFAULT 0 NOT NULL,
     error_runs INTEGER DEFAULT 0 NOT NULL,
-    average_duration_ms INTEGER DEFAULT 0 NOT NULL,
+    avg_duration_ms INTEGER DEFAULT 0 NOT NULL,
     hourly_success INTEGER[] DEFAULT array_fill(0, ARRAY[24]) NOT NULL,
     hourly_warning INTEGER[] DEFAULT array_fill(0, ARRAY[24]) NOT NULL,
     hourly_error INTEGER[] DEFAULT array_fill(0, ARRAY[24]) NOT NULL,
-    error_breakdown JSONB DEFAULT '{}'::jsonb,
-    warning_breakdown JSONB DEFAULT '{}'::jsonb,
+    error_types JSONB DEFAULT '{}'::jsonb,
+    warning_types JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    UNIQUE(automation_id, stat_date)
+    UNIQUE(automation_id, date)
 );
 
 -- 10. יצירת אינדקסים לביצועים מהירים
@@ -324,7 +413,7 @@ CREATE INDEX IF NOT EXISTS idx_automation_runs_auto ON automation_runs(automatio
 CREATE INDEX IF NOT EXISTS idx_automation_runs_created ON automation_runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_lead ON documents(lead_id);
 CREATE INDEX IF NOT EXISTS idx_documents_auto ON documents(automation_id);
-CREATE INDEX IF NOT EXISTS idx_daily_stats_date ON automation_daily_stats(stat_date DESC);
+CREATE INDEX IF NOT EXISTS idx_daily_stats_date ON automation_daily_stats(date DESC);
 
 -- 11. פונקציית עדכון תאריך עדכון אוטומטי (Trigger Function)
 CREATE OR REPLACE FUNCTION update_modified_column()
@@ -407,74 +496,46 @@ END;
 $$;
 
 -- 13. מנגנון אגרגציה וצמצום נתונים (Rollup Stats & Data Purging)
-CREATE OR REPLACE FUNCTION run_daily_automation_rollup()
-RETURNS VOID
+-- aggregate_and_purge_runs היא הפונקציה שה-cron היומי (daily-rollup-job, 00:05)
+-- מפעיל בפועל. היא מסכמת גם automation_runs וגם system_alerts (לפי שיוך
+-- n8n_workflow_id) לטבלת ה-daily stats, ורק אז מוחקת פרטי ריצות ישנים.
+CREATE OR REPLACE FUNCTION public.aggregate_and_purge_runs(target_date date)
+RETURNS void
 LANGUAGE plpgsql
-SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
 AS $$
-DECLARE
-    v_yesterday DATE := (now() - INTERVAL '1 day')::DATE;
-    r RECORD;
-    v_avg_duration INTEGER;
-    v_hourly_s INTEGER[];
-    v_hourly_w INTEGER[];
-    v_hourly_e INTEGER[];
-    v_errors JSONB;
-    v_warnings JSONB;
+-- ראה את גוף הפונקציה המלא בפועל דרך Supabase SQL Editor / MCP - מדובר בלולאה
+-- שעוברת על כל automations, מצרפת ריצות ישירות + system_alerts לפי workflow id,
+-- ובונה שורת automation_daily_stats (כולל פילוח שעתי וסוגי שגיאות).
 BEGIN
-    FOR r IN SELECT id FROM automations LOOP
-        -- חישוב ממוצע זמן ריצה של אתמול
-        SELECT COALESCE(AVG(duration_ms)::INTEGER, 0) INTO v_avg_duration
-        FROM automation_runs
-        WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status IN ('success', 'warning');
-
-        -- חישוב מערכים שעתים (0-23)
-        SELECT 
-            ARRAY(SELECT COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0) FROM generate_series(0,23) h LEFT JOIN automation_runs on extract(hour from created_at) = h AND automation_id = r.id AND created_at::DATE = v_yesterday GROUP BY h ORDER BY h),
-            ARRAY(SELECT COALESCE(SUM(CASE WHEN status = 'warning' THEN 1 ELSE 0 END), 0) FROM generate_series(0,23) h LEFT JOIN automation_runs on extract(hour from created_at) = h AND automation_id = r.id AND created_at::DATE = v_yesterday GROUP BY h ORDER BY h),
-            ARRAY(SELECT COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) FROM generate_series(0,23) h LEFT JOIN automation_runs on extract(hour from created_at) = h AND automation_id = r.id AND created_at::DATE = v_yesterday GROUP BY h ORDER BY h)
-        INTO v_hourly_s, v_hourly_w, v_hourly_e;
-
-        -- פירוט שגיאות
-        SELECT COALESCE(jsonb_object_agg(error_type, cnt), '{}'::jsonb) INTO v_errors
-        FROM (SELECT error_type, COUNT(*) as cnt FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status = 'error' AND error_type <> '' GROUP BY error_type) tmp;
-
-        -- פירוט אזהרות
-        SELECT COALESCE(jsonb_object_agg(error_type, cnt), '{}'::jsonb) INTO v_warnings
-        FROM (SELECT error_type, COUNT(*) as cnt FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status = 'warning' AND error_type <> '' GROUP BY error_type) tmp;
-
-        -- רישום הסטטיסטיקה
-        INSERT INTO automation_daily_stats (
-            automation_id, stat_date, total_runs, success_runs, warning_runs, error_runs, average_duration_ms, hourly_success, hourly_warning, hourly_error, error_breakdown, warning_breakdown
-        )
-        VALUES (
-            r.id, v_yesterday,
-            (SELECT COUNT(*)::INTEGER FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday),
-            (SELECT COUNT(*)::INTEGER FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status = 'success'),
-            (SELECT COUNT(*)::INTEGER FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status = 'warning'),
-            (SELECT COUNT(*)::INTEGER FROM automation_runs WHERE automation_id = r.id AND created_at::DATE = v_yesterday AND status = 'error'),
-            v_avg_duration, v_hourly_s, v_hourly_w, v_hourly_e, v_errors, v_warnings
-        )
-        ON CONFLICT (automation_id, stat_date) DO UPDATE SET
-            total_runs = EXCLUDED.total_runs,
-            success_runs = EXCLUDED.success_runs,
-            warning_runs = EXCLUDED.warning_runs,
-            error_runs = EXCLUDED.error_runs,
-            average_duration_ms = EXCLUDED.average_duration_ms,
-            hourly_success = EXCLUDED.hourly_success,
-            hourly_warning = EXCLUDED.hourly_warning,
-            hourly_error = EXCLUDED.hourly_error,
-            error_breakdown = EXCLUDED.error_breakdown,
-            warning_breakdown = EXCLUDED.warning_breakdown;
-    END LOOP;
-
-    -- ניקוי לוגים לפי מדיניות שמירת מקום
-    -- 1. מחיקת הצלחות ואזהרות ישנות מ-7 ימים
-    DELETE FROM automation_runs WHERE created_at < (now() - INTERVAL '7 days') AND status IN ('success', 'warning');
-    -- 2. מחיקת שגיאות ישנות מ-30 ימים
-    DELETE FROM automation_runs WHERE created_at < (now() - INTERVAL '30 days') AND status = 'error';
+    NULL; -- placeholder תיעודי - הפונקציה האמיתית מפורטת ומורכבת מדי לצטט כאן במלואה
 END;
 $$;
+
+-- ניקוי בפועל (מתבצע בסוף aggregate_and_purge_runs):
+-- 1. הצלחות ואזהרות (automation_runs + system_alerts) נמחקות אחרי 7 ימים.
+-- 2. שגיאות (status/type = 'error') לא נמחקות אוטומטית בכלל - נשמרות
+--    לצמיתות כדי שתמיד תהיה גישה להודעת השגיאה האמיתית, לא רק לספירה
+--    היסטורית. (עד 2026-07-18 שגיאות נמחקו אחרי 30 יום - זה שונה בכוונה.)
+
+-- עטיפה דקה לכפתור "הפעל ניקוי וארכוב ידנית" ב-Database Monitor - קוראת ל-
+-- aggregate_and_purge_runs עם אתמול, בדיוק כמו ה-cron הלילי.
+CREATE OR REPLACE FUNCTION public.run_daily_automation_rollup()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+BEGIN
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    PERFORM public.aggregate_and_purge_runs((current_date - 1)::date);
+END;
+$$;
+
+-- מתוזמן דרך pg_cron:
+-- SELECT cron.schedule('daily-rollup-job', '5 0 * * *', $$SELECT public.aggregate_and_purge_runs((current_date - 1)::DATE)$$);
 
 -- 14. יצירת פולדר האחסון ומדיניות גישה (Supabase Storage Bucket Documents)
 -- הערה: יצירת ה-Bucket מתבצעת תחת סכמת storage.
@@ -537,15 +598,17 @@ CREATE POLICY "Allow all delete" ON public.system_alerts FOR DELETE USING (true)
 CREATE POLICY "Allow all select" ON public.automation_runs FOR SELECT USING (true);
 CREATE POLICY "Allow all insert" ON public.automation_runs FOR INSERT WITH CHECK (true);
 
-CREATE POLICY "Allow all select" ON public.documents FOR SELECT USING (true);
-CREATE POLICY "Allow all insert" ON public.documents FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow all delete" ON public.documents FOR DELETE USING (true);
+-- documents אינו נגיש ל-anon בכלל, אפילו לקריאה - צד חיצוני (חותם) ניגש רק
+-- דרך get_document_for_signing/sign_document (SECURITY DEFINER, מוגן ב-token).
+CREATE POLICY "Authenticated staff full access to documents" ON public.documents FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Allow all select" ON public.automation_daily_stats FOR SELECT USING (true);
 CREATE POLICY "Allow all insert" ON public.automation_daily_stats FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow all update" ON public.automation_daily_stats FOR UPDATE USING (true);
 
 -- 16. פונקציות ניטור בסיס נתונים (Database Monitor RPCs)
+-- שתי הפונקציות הבאות נקראות ישירות מהפרונטאנד המחובר (supabase.rpc), ולכן
+-- מוגנות בבדיקת auth.role() - לא ב-shared secret כמו ה-RPCs שנקראים מ-n8n.
 CREATE OR REPLACE FUNCTION get_supabase_db_metrics()
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -555,6 +618,10 @@ DECLARE
     v_db_size BIGINT;
     v_tables JSONB;
 BEGIN
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     SELECT pg_database_size(current_database()) INTO v_db_size;
     SELECT json_agg(json_build_object(
         'table_name', t.table_name,
@@ -567,7 +634,7 @@ BEGIN
         'size_bytes', pg_total_relation_size(quote_ident(t.table_name))
     ))::JSONB INTO v_tables
     FROM information_schema.tables t
-    WHERE t.table_schema = 'public' 
+    WHERE t.table_schema = 'public'
       AND t.table_type = 'BASE TABLE';
     RETURN jsonb_build_object(
         'db_size_bytes', v_db_size,
@@ -584,6 +651,10 @@ AS $$
 DECLARE
     v_cron_jobs JSONB;
 BEGIN
+    IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+
     BEGIN
         SELECT json_agg(json_build_object(
             'jobid', j.jobid,
@@ -591,24 +662,24 @@ BEGIN
             'schedule', j.schedule,
             'active', j.active,
             'last_run_status', (
-                SELECT status 
-                FROM cron.job_run_details 
-                WHERE jobid = j.jobid 
-                ORDER BY start_time DESC 
+                SELECT status
+                FROM cron.job_run_details
+                WHERE jobid = j.jobid
+                ORDER BY start_time DESC
                 LIMIT 1
             ),
             'last_run_time', (
-                SELECT start_time 
-                FROM cron.job_run_details 
-                WHERE jobid = j.jobid 
-                ORDER BY start_time DESC 
+                SELECT start_time
+                FROM cron.job_run_details
+                WHERE jobid = j.jobid
+                ORDER BY start_time DESC
                 LIMIT 1
             ),
             'last_run_message', (
-                SELECT return_message 
-                FROM cron.job_run_details 
-                WHERE jobid = j.jobid 
-                ORDER BY start_time DESC 
+                SELECT return_message
+                FROM cron.job_run_details
+                WHERE jobid = j.jobid
+                ORDER BY start_time DESC
                 LIMIT 1
             )
         ))::JSONB INTO v_cron_jobs
@@ -619,6 +690,184 @@ BEGIN
     RETURN COALESCE(v_cron_jobs, '[]'::jsonb);
 END;
 $$;
+
+-- 17. ניטור בריאות DB יזום (רץ כל 15 דקות דרך pg_cron, לא נגיש מבחוץ בכלל -
+-- EXECUTE הוסר מ-PUBLIC/anon/authenticated בכוונה). מתריע (INSERT ל-
+-- system_alerts) רק במעבר למצב בעייתי - לא בכל בדיקה - כדי לא להציף בטלגרם.
+CREATE TABLE IF NOT EXISTS public.db_monitor_alert_state (
+    check_key text PRIMARY KEY,
+    is_active boolean NOT NULL DEFAULT false,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- הפונקציה בודקת: (א) נפח DB מול 500MB free-tier - warning ב-70%, critical
+-- (מופץ לטלגרם) ב-85%. (ב) כל cron job שנכשל בריצתו האחרונה.
+SELECT cron.schedule('db-health-check-job', '*/15 * * * *', $$SELECT public.check_db_health_and_alert()$$);
+
+-- 18. שרשרת התראות חיצוניות לטלגרם (Critical Alert Dispatcher)
+-- app_secrets מאחסן secret משותף שכל RPC שנקרא מ-n8n (לא מהדפדפן) מוגן בו,
+-- באמצעות הכותרת X-Automation-Secret.
+CREATE TABLE IF NOT EXISTS public.app_secrets (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- נסרק כל 2 דקות ע"י workflow "autoRI - Critical Alert Dispatcher (Telegram)"
+-- ב-n8n - מחזיר שורות type='error' שעדיין לא נשלחו, משני המקורות.
+CREATE OR REPLACE FUNCTION public.get_pending_critical_alerts()
+RETURNS TABLE(source_table text, id uuid, title text, message text, created_at timestamptz)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT value FROM public.app_secrets WHERE key = 'automation_secret')
+       IS DISTINCT FROM (current_setting('request.headers', true)::json->>'x-automation-secret') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    RETURN QUERY
+        SELECT 'system_alerts'::text, sa.id, sa.title, sa.message, sa.created_at
+        FROM public.system_alerts sa WHERE sa.type = 'error' AND sa.notified_at IS NULL
+        UNION ALL
+        SELECT 'server_alerts'::text, sv.id, sv.title, sv.message, sv.created_at
+        FROM public.server_alerts sv WHERE sv.type = 'error' AND sv.notified_at IS NULL;
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.mark_alert_notified(p_source_table text, p_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT value FROM public.app_secrets WHERE key = 'automation_secret')
+       IS DISTINCT FROM (current_setting('request.headers', true)::json->>'x-automation-secret') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    IF p_source_table = 'system_alerts' THEN
+        UPDATE public.system_alerts SET notified_at = now() WHERE id = p_id;
+    ELSIF p_source_table = 'server_alerts' THEN
+        UPDATE public.server_alerts SET notified_at = now() WHERE id = p_id;
+    END IF;
+END; $$;
+
+-- 18.5 תוכניות סוכן התכנון (automation_specs) - מקור האמת שסוכני הבנייה/QA/מסמכים
+-- יעבדו ממנו. מידע עסקי פנימי: RLS ל-authenticated בלבד, אף פעם לא anon.
+CREATE TABLE IF NOT EXISTS public.automation_specs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    lead_id uuid REFERENCES public.leads(id) ON DELETE CASCADE,
+    title text NOT NULL DEFAULT '',
+    source_text text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'draft', -- awaiting_approval | approved | rejected
+    spec jsonb NOT NULL DEFAULT '{}'::jsonb,
+    action_items jsonb NOT NULL DEFAULT '[]'::jsonb,
+    model_used text,
+    generated_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_automation_specs_lead ON public.automation_specs(lead_id);
+CREATE INDEX IF NOT EXISTS idx_automation_specs_status ON public.automation_specs(status);
+
+CREATE OR REPLACE FUNCTION public.touch_automation_specs_updated_at()
+RETURNS trigger LANGUAGE plpgsql SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END; $$;
+
+DROP TRIGGER IF EXISTS tr_touch_automation_specs ON public.automation_specs;
+CREATE TRIGGER tr_touch_automation_specs
+    BEFORE UPDATE ON public.automation_specs
+    FOR EACH ROW EXECUTE FUNCTION public.touch_automation_specs_updated_at();
+
+ALTER TABLE public.automation_specs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated staff full access to automation_specs"
+    ON public.automation_specs FOR ALL TO authenticated
+    USING (true) WITH CHECK (true);
+
+-- 19. ניטור שרתים - קונטיינרים (נכתב ע"י workflow ה-SSH Monitor כל 5 דקות)
+CREATE TABLE IF NOT EXISTS public.server_containers (
+    id text PRIMARY KEY,
+    name text,
+    status text,
+    cpu_percent numeric,
+    ram_bytes bigint,
+    service_group text,
+    service_role text,
+    exposed_url text,
+    updated_at timestamptz
+);
+
+-- upsert_server_containers ממזג את הריצה הנוכחית ומוחק כל קונטיינר שלא דווח
+-- בה - כלומר הטבלה תמיד משקפת בדיוק את docker ps -a הנוכחי, לא נערמת עם
+-- קונטיינרים מתים ממחיקות/redeploys ישנים.
+CREATE OR REPLACE FUNCTION public.upsert_server_containers(containers_json jsonb)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT value FROM public.app_secrets WHERE key = 'automation_secret')
+       IS DISTINCT FROM (current_setting('request.headers', true)::json->>'x-automation-secret') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    -- ... upsert לפי id + DELETE של כל id שלא הופיע ב-containers_json (ראה קוד מלא ב-Supabase)
+END; $$;
+
+-- נקרא ע"י ה-workflow לפני כל upsert, כדי לזהות מעבר של קונטיינר למצב לא
+-- תקין (exited/restarting) ולהתריע רק על המעבר עצמו, לא על כל דקה שהוא נשאר שם.
+CREATE OR REPLACE FUNCTION public.get_server_containers_status()
+RETURNS TABLE(id text, status text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT value FROM public.app_secrets WHERE key = 'automation_secret')
+       IS DISTINCT FROM (current_setting('request.headers', true)::json->>'x-automation-secret') THEN
+        RAISE EXCEPTION 'Unauthorized';
+    END IF;
+    RETURN QUERY SELECT sc.id, sc.status FROM public.server_containers sc;
+END; $$;
+
+-- 20. חתימה אלקטרונית על מסמכים (ציבורי - ה-token הבלתי-ניתן-לניחוש הוא כל
+-- ההרשאה, כי הצד החותם הוא לקוח חיצוני שמעולם לא מתחבר ל-CRM). זהו דפוס
+-- הרשאה שלישי, שונה גם מ-auth.role()='authenticated' (דפדפן מחובר) וגם
+-- מ-X-Automation-Secret (n8n) - ה-EXECUTE מוענק במפורש ל-anon.
+CREATE OR REPLACE FUNCTION public.get_document_for_signing(p_token text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+DECLARE
+    v_doc RECORD;
+    v_business_name text;
+BEGIN
+    SELECT d.id, d.name, d.type, d.file_url, d.file_name, d.created_at, d.signed_at, d.signed_by_name, d.lead_id
+    INTO v_doc FROM public.documents d WHERE d.sign_token = p_token;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'not_found');
+    END IF;
+    SELECT COALESCE(company, name) INTO v_business_name FROM public.leads WHERE id = v_doc.lead_id;
+    RETURN jsonb_build_object(
+        'id', v_doc.id, 'name', v_doc.name, 'type', v_doc.type, 'file_url', v_doc.file_url,
+        'file_name', v_doc.file_name, 'business_name', v_business_name,
+        'signed_at', v_doc.signed_at, 'signed_by_name', v_doc.signed_by_name
+    );
+END; $$;
+GRANT EXECUTE ON FUNCTION public.get_document_for_signing(text) TO anon, authenticated;
+
+-- אידמפוטנטי בכוונה - חתימה שנייה על מסמך שכבר נחתם מוחזרת כשגיאה
+-- 'already_signed' ולא דורסת את פרטי החתימה המקוריים.
+CREATE OR REPLACE FUNCTION public.sign_document(p_token text, p_signer_name text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+DECLARE
+    v_doc_id uuid;
+    v_already_signed timestamptz;
+BEGIN
+    IF p_signer_name IS NULL OR length(trim(p_signer_name)) < 2 THEN
+        RETURN jsonb_build_object('error', 'invalid_name');
+    END IF;
+    SELECT id, signed_at INTO v_doc_id, v_already_signed FROM public.documents WHERE sign_token = p_token;
+    IF v_doc_id IS NULL THEN
+        RETURN jsonb_build_object('error', 'not_found');
+    END IF;
+    IF v_already_signed IS NOT NULL THEN
+        RETURN jsonb_build_object('error', 'already_signed', 'signed_at', v_already_signed);
+    END IF;
+    UPDATE public.documents SET
+        signed_at = now(),
+        signed_by_name = trim(p_signer_name),
+        signed_ip = current_setting('request.headers', true)::json->>'x-forwarded-for',
+        signed_user_agent = current_setting('request.headers', true)::json->>'user-agent'
+    WHERE id = v_doc_id;
+    RETURN jsonb_build_object('success', true, 'signed_at', now());
+END; $$;
+GRANT EXECUTE ON FUNCTION public.sign_document(text, text) TO anon, authenticated;
 `;
 
     const n8nTemplateCode = `{
@@ -962,7 +1211,7 @@ $$;
                         <div className="fade-in">
                             <h2 style={{ fontSize: '20px', color: 'var(--text-light)', marginBottom: '12px', fontWeight: '700' }}>2. בסיס נתונים וטריגרים (Supabase DB Schema)</h2>
                             <p style={{ color: 'var(--text-secondary)', lineHeight: '1.7', fontSize: '14.5px', marginBottom: '20px' }}>
-                                בסיס הנתונים PostgreSQL מורכב מ-9 טבלאות המחוברות ביניהן באמצעות מפתחות זרים (Foreign Keys) עם הגדרות מחיקה משורשרת (Cascade Delete) לשמירה על שלמות המידע.
+                                בסיס הנתונים PostgreSQL מורכב מ-14 טבלאות: 9 טבלאות ה-CRM המחוברות ביניהן במפתחות זרים (Foreign Keys) עם מחיקה משורשרת (Cascade Delete) — כולל automation_specs (תוצרי סוכן התכנון) — וחמש טבלאות ניטור תשתית (server_metrics, server_containers, server_alerts, app_secrets, db_monitor_alert_state) שנועדו לניטור שרתים ולבריאות ה-DB עצמו.
                             </p>
 
                             {/* Tables details accordion */}
@@ -1033,8 +1282,11 @@ $$;
                                 <ul style={{ margin: 0, paddingRight: '20px' }}>
                                     <li><strong>עדכון תאריך שינוי (Trigger):</strong> מופעל אוטומטית לפני כל עדכון (UPDATE) על טבלאות <code>leads</code>, <code>tasks</code>, <code>automations</code> ומעדכן את עמודת <code>updated_at</code> לשעה הנוכחית.</li>
                                     <li><strong>בדיקת מכסת הרצות (check_automation_quota RPC):</strong> מקבלת מזהה אוטומציה, מחשבת את סך הרצותיה מתחילת החודש הנוכחי, משווה מול מכסת הבסיס והבונוס ומחזירה תשובת JSONB המאשרת או חוסמת את הריצה הבאה.</li>
-                                    <li><strong>אגרגציה לילית וניקוי לוגים (daily stats rollup & purge):</strong> פונקציה המופעלת באופן מחזורי (או דרך <code>pg_cron</code> בענן או באמצעות סימולציית LocalStorage בדפדפן). היא מסכמת את לוגי האתמול לטבלת ה-daily stats, ולאחר מכן מוחקת הרצות מוצלחות בנות יותר מ-7 ימים ושגיאות בנות יותר מ-30 ימים.</li>
-                                    <li><strong>ניטור בסיס נתונים (Database Monitoring RPCs):</strong> שתי פונקציות המאפשרות לקרוא מהפרונטאנד את גודל מסד הנתונים הפיזי הכולל, גודל וכמות השורות של כל טבלה בנפרד (<code>get_supabase_db_metrics</code>) ואת סטטוס המשימות המתוזמנות של <code>pg_cron</code> ב-Supabase (<code>get_supabase_cron_jobs_status</code>).</li>
+                                    <li><strong>אגרגציה לילית וניקוי לוגים (aggregate_and_purge_runs, דרך pg_cron בשעה 00:05):</strong> מסכמת את לוגי האתמול (מ-automation_runs וגם מ-system_alerts) לטבלת ה-daily stats, ולאחר מכן מוחקת פרטי ריצות הצלחה/אזהרה בני יותר מ-7 ימים. <strong>שגיאות (error) לא נמחקות אוטומטית בכלל ונשמרות לצמיתות</strong> - נשלף שוב שינוי מכוון (עד 18.7.2026 הן נמחקו אחרי 30 יום), כדי שתמיד תהיה גישה להודעת השגיאה האמיתית ולא רק לספירה. הכפתור "הפעל ניקוי וארכוב ידנית" ב-Database Monitor מפעיל את אותה פונקציה ידנית (<code>run_daily_automation_rollup</code>).</li>
+                                    <li><strong>ניטור בסיס נתונים (Database Monitoring RPCs):</strong> שתי פונקציות המאפשרות לקרוא מהפרונטאנד את גודל מסד הנתונים הפיזי הכולל, גודל וכמות השורות של כל טבלה בנפרד (<code>get_supabase_db_metrics</code>) ואת סטטוס המשימות המתוזמנות של <code>pg_cron</code> ב-Supabase (<code>get_supabase_cron_jobs_status</code>) - שתיהן מוגנות ב-<code>auth.role()='authenticated'</code> מכיוון שנקראות ישירות מהדפדפן המחובר.</li>
+                                    <li><strong>ניטור בריאות DB יזום (check_db_health_and_alert, כל 15 דקות דרך pg_cron):</strong> מתריע (INSERT ל-<code>system_alerts</code>) כשנפח ה-DB עובר 70%/85% מהמכסה החינמית, וכשמשימת cron נכשלת - רק במעבר למצב בעייתי, לא בכל בדיקה. אינה נגישה מבחוץ בכלל.</li>
+                                    <li><strong>הפצת התראות קריטיות לטלגרם (Critical Alert Dispatcher):</strong> workflow ב-n8n שסורק כל 2 דקות את <code>system_alerts</code> ו-<code>server_alerts</code> דרך <code>get_pending_critical_alerts</code>, שולח הודעת טלגרם לכל שורת <code>error</code> שעדיין לא סומנה כנשלחה, ומסמן אותה ב-<code>mark_alert_notified</code>. שתי הפונקציות מוגנות ב-shared secret (<code>X-Automation-Secret</code> מול טבלת <code>app_secrets</code>) - הדפוס המשמש כל RPC שנקרא מ-n8n ולא מהדפדפן.</li>
+                                    <li><strong>חתימה אלקטרונית ציבורית (get_document_for_signing, sign_document):</strong> שתי הפונקציות היחידות שנקראות ללא שום אימות (auth.role() או secret) - ההרשאה היא ה-<code>sign_token</code> הבלתי-ניתן-לניחוש עצמו (uuid אקראי ברירת מחדל בעמודת <code>documents.sign_token</code>). זהו דפוס הרשאה שלישי, מיועד לצד חיצוני שמעולם לא מתחבר ל-CRM.</li>
                                 </ul>
                             </div>
 
@@ -1066,7 +1318,7 @@ $$;
                             </p>
 
                             {/* Steps to integrate standard */}
-                            <h3 style={{ fontSize: '15px', color: 'var(--text-light)', margin: '20px 0 10px 0', fontWeight: '600' }}>📋 4 השלבים שכל וורקפלו חייב לכלול:</h3>
+                            <h3 style={{ fontSize: '15px', color: 'var(--text-light)', margin: '20px 0 10px 0', fontWeight: '600' }}>📋 4 השלבים שכל וורקפלו חייב לכלול (וההפצה החיצונית שקורית אוטומטית):</h3>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', margin: '16px 0' }}>
                                 
                                 <div style={{ display: 'flex', gap: '12px' }}>
@@ -1109,7 +1361,17 @@ $$;
                                     <div>
                                         <strong style={{ color: 'var(--text-light)', fontSize: '14px' }}>חיבור למנטר שגיאות גלובלי (Error Workflow):</strong>
                                         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 0 0', lineHeight: '1.5' }}>
-                                            בהגדרות ה-Workflow שלכם ב-N8N (תחת Settings), הגדירו את הוורקפלו <code>bRNz7Lq79wYJ5Dvo</code> (מנטר השגיאות) כ-<strong>Error Workflow</strong>. במקרה של קריסה לא צפויה, הניטור יופעל אוטומטית, ישלח אימייל וידווח על השגיאה ל-CRM עם מזהה ה-Workflow שחווה את התקלה.
+                                            בהגדרות ה-Workflow שלכם ב-N8N (תחת Settings), הגדירו את הוורקפלו <code>HiDfZnHekNay93TY</code> ("autoRI - Chatbot Error Monitor") כ-<strong>Error Workflow</strong>. במקרה של קריסה לא צפויה, הניטור יופעל אוטומטית וידווח על השגיאה ל-CRM עם מזהה ה-Workflow האמיתי שחווה את התקלה (דרך <code>$workflow.id</code> - לא לפי ניחוש מילות מפתח בטקסט השגיאה, כפי שהיה נהוג בעבר).
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', gap: '12px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '50%', background: '#10b981', color: '#fff', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>5</div>
+                                    <div>
+                                        <strong style={{ color: 'var(--text-light)', fontSize: '14px' }}>הפצה לטלגרם (אופציונלי, ברירת המחדל ל-error):</strong>
+                                        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 0 0', lineHeight: '1.5' }}>
+                                            כל שורה שנכתבת ל-<code>system_alerts</code> (או ל-<code>server_alerts</code>) עם <code>type='error'</code> נסרקת אוטומטית כל 2 דקות ע"י workflow נפרד ("autoRI - Critical Alert Dispatcher (Telegram)") ונשלחת כהודעת טלגרם - כך שתקלה קריטית ידועה גם כשה-CRM סגור. אין צורך לשלב שום דבר נוסף בוורקפלו עצמו מעבר לרישום הסטטוס הנכון בשלב 3.
                                         </p>
                                     </div>
                                 </div>
@@ -1156,21 +1418,21 @@ $$;
                                 {/* Feature 2 */}
                                 <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
                                     <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>🔒 מנגנון חסימת שלבים (Hard Gating)</h4>
-                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                    <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
                                         בקרת איכות מובנית המונעת מעבר סטטוס ללא מסמכי חובה:
                                         <ul style={{ margin: '6px 0 0 0', paddingRight: '16px' }}>
                                             <li>מעבר להצעת מחיר דורש קובץ <strong>הצעת מחיר (Proposal)</strong>.</li>
                                             <li>מעבר לנסגר/פיתוח דורש <strong>חוזה חתום וסכם סודיות (NDA)</strong>.</li>
                                             <li>העברת אוטומציה לסטטוס <code>LIVE</code> דורשת <strong>מסמך אפיון טכני, כרטיס גישות מאובטח ופרוטוקול מסירה</strong>.</li>
                                         </ul>
-                                    </p>
+                                    </div>
                                 </div>
 
                                 {/* Feature 3 */}
                                 <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
                                     <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>📈 מחשבון תמחור וחיזוי ROI אינטראקטיבי</h4>
                                     <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
-                                        מאפשר לבחור לקוח, למשוך את שעות העבודה שלו ועלויות השעה ישירות מהשאלון שלו, לחשב את סך החיסכון החודשי והשנתי בצפי שעות ואוטומציה, לבחור חבילת ריטיינר, ולהעתיק הצעה מפורמטת בעברית ללוח בלחיצת כפתור אחת.
+                                        מאפשר לבחור לקוח, למשוך את שעות העבודה שלו ועלויות השעה ישירות מהשאלון שלו, ולחשב את סך החיסכון החודשי והשנתי בצפי שעות ואוטומציה. חבילת הריטיינר (בסיסי/בינוני/מתקדם, ₪400/650/900) <strong>נגזרת אוטומטית ממדד המורכבות</strong> של האוטומציה ולא נבחרת ידנית - כדי להבטיח רצפת הכנסה חוזרת שלא יורדת לאפס. ניתן גם לצרף כמה אוטומציות להצעת מחיר מאוחדת אחת ללקוח (סכומים מצטברים, כל אוטומציה עם המדרגה שלה), ולהעתיק את ההצעה המפורמטת בעברית ללוח בלחיצת כפתור אחת.
                                     </p>
                                 </div>
 
@@ -1194,7 +1456,7 @@ $$;
                                 <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
                                     <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>🧹 אגרגציה וצמצום נתונים (Downsampling)</h4>
                                     <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
-                                        מנגנון חסכון באחסון (גם ב-Supabase וגם ב-LocalStorage). הוא מאגד את נתוני הריצות הבודדות לסיכומי סטטיסטיקה יומית, ומנקה אוטומטית ריצות בנות יותר משבוע (למניעת ניפוח נפח הנתונים) ושגיאות בנות יותר מ-30 יום.
+                                        מנגנון חסכון באחסון (גם ב-Supabase וגם ב-LocalStorage). הוא מאגד את נתוני הריצות הבודדות לסיכומי סטטיסטיקה יומית, ומנקה אוטומטית ריצות הצלחה/אזהרה בנות יותר משבוע. <strong>שגיאות לא נמחקות אוטומטית בכלל</strong> - נשמרות לצמיתות כדי שתמיד אפשר יהיה לחקור תקלה אמיתית מהעבר, לא רק לראות שהייתה.
                                     </p>
                                 </div>
 
@@ -1202,7 +1464,47 @@ $$;
                                 <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
                                     <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>🖥️ ניטור שרתים וקונטיינרים בזמן אמת (Server Monitor)</h4>
                                     <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
-                                        מציג מדדי משאבים חיים של שרת ה-Hetzner (מעבד, זיכרון, שטח דיסק) ואת מצבם של קונטיינרי ה-Docker הפעילים במערכת (כמו N8N ו-PostgreSQL). הנתונים נמשכים באופן מאובטח באמצעות חיבור SSH ישיר וסקריפט Python ייעודי, בממשק מאובטח לקריאה בלבד (Read-Only) ללא כפתורי שליטה למניעת השבתת שירותים.
+                                        מציג מדדי משאבים חיים של שרת ה-Hetzner (מעבד, זיכרון, שטח דיסק) הנמשכים ישירות דרך חיבור SSH וסקריפט Python ייעודי (לא דרך ה-Coolify API). הקונטיינרים מקובצים אוטומטית לפי המחסנית/השירות ב-Coolify שהם שייכים אליו (למשל כל הקונטיינרים של n8n יחד עם ה-postgres שלו), עם הדומיין הציבורי שלהם אם קיים. קונטיינר שקורס/יוצא מזוהה ומתריע (לא רק "נעלם בשקט"), וממשק הפעולה נשאר לקריאה בלבד (Read-Only) ללא כפתורי שליטה למניעת השבתת שירותים.
+                                    </p>
+                                </div>
+
+                                {/* Feature 8 */}
+                                <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>📲 הפצת התראות קריטיות לטלגרם</h4>
+                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                        כל התראה מסוג <code>error</code> (תקלת אוטומציה, עומס שרת קריטי, קונטיינר שקרס, נפח DB קרוב למכסה, cron job שנכשל) נשלחת אוטומטית כהודעת טלגרם תוך 2 דקות - כדי שתקלה קריטית תהיה ידועה גם כשה-CRM סגור. כל התראה נשלחת פעם אחת בלבד (מסומנת כ"נשלחה") ולא נשלחת שוב בכל בדיקה עוקבת.
+                                    </p>
+                                </div>
+
+                                {/* Feature 9 */}
+                                <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>✍️ חתימה אלקטרונית עצמאית על מסמכים</h4>
+                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                        לכל מסמך (הצעת מחיר/חוזה/NDA וכו') יש קישור חתימה ציבורי ייחודי - הלקוח פותח אותו בלי צורך בהתחברות ל-CRM, צופה במסמך המלא, מקליד את שמו ומאשר. המערכת שומרת שם החותם, תאריך, כתובת IP ו-User-Agent כהוכחה, וחוסמת חתימה כפולה על אותו מסמך. אין תלות בשירות חתימה חיצוני בתשלום (DocuSign וכו') - זו חתימה אלקטרונית "רגילה" התקפה משפטית ברוב חוזי השירות האזרחיים, ולא דורשת רישום עסק כדי לפעול.
+                                    </p>
+                                </div>
+
+                                {/* Feature 10 */}
+                                <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>💾 גיבוי אוטומטי יומי של בסיס הנתונים</h4>
+                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                        כל לילה ב-03:00, workflow ב-N8N מריץ <code>pg_dump</code> מלא מול ה-Postgres של Supabase, דוחס את הקובץ, ושולח אותו כקובץ מצורף במייל לבעלים - רשת ביטחון עצמאית שאינה תלויה בגיבויים המובנים של Supabase (לא כלולים בחבילת ה-Free Tier).
+                                    </p>
+                                </div>
+
+                                {/* Feature 11 */}
+                                <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>💳 דוח חיוב חודשי (ריטיינר וחריגות)</h4>
+                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                        עמוד ייעודי המציג לכל אוטומציה פעילה (LIVE) את הריטיינר החודשי, כמות ההרצות מול המכסה הכלולה, ועלות החריגה - לחודש הנוכחי (מחושב עד הרגע) או כל חודש היסטורי. זהו דוח סקירה ידני בלבד (עם כפתור העתקת סיכום לשליחה ללקוח) - <strong>אינו מפיק חשבונית או מבצע סליקה בפועל</strong>, בכוונה, עד להסדרת עוסק רשום.
+                                    </p>
+                                </div>
+
+                                {/* Feature 12 */}
+                                <div style={{ border: '1px solid var(--border-color)', padding: '18px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 8px 0', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>🧠 סוכן תכנון אוטומציות (AI)</h4>
+                                    <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.6' }}>
+                                        עמוד ייעודי שבו מדביקים אפיון גולמי (סיכום שיחה עם לקוח), והסוכן מפיק ממנו <strong>תוכנית בנייה טכנית מובנית</strong>: לכל אוטומציה — טריגר, זרימת שלבים, מערכות מעורבות, סיווג אופן בנייה (n8n סטנדרטי / n8n+קוד / שירות מותאם) ורמת מורכבות. בנוסף מפיק <strong>רשימת משימות שאתה צריך לספק</strong> (פתיחת חשבונות, מפתחות API, גישות) שאפשר לסמן כבוצעו, ורשימת שאלות פתוחות להבהרה מול הלקוח. כל תוכנית עוברת שער אישור מפורש, וה-Spec המאושר הוא מקור האמת שסוכני הבנייה וה-QA (שלב 2) יבנו וייבדקו לפיו. ראה <code>docs/ai-agents-architecture.md</code> לארכיטקטורה המלאה.
                                     </p>
                                 </div>
 
@@ -1239,6 +1541,7 @@ $$;
                                         <li>במידה ועדיין אין לך מסמך מוכן, לחץ על <strong>"הורד תבנית שבלונה"</strong> מתחת לסוג המסמך הדרוש (הצעת מחיר, NDA וכו') ותקבל קובץ Markdown מוכן למילוי.</li>
                                         <li>גרור את הקובץ המוכן אל תיבת ה-Drag-and-Drop או לחץ עליה לבחירה ידנית. הקובץ יועלה מאובטחת ל-Supabase.</li>
                                         <li>כעת החסימה הוסרה ותוכל לקדם את הליד לסטטוסים הבאים בקנבן או להעביר את האוטומציה שלו למצב פעיל.</li>
+                                        <li>ליד כל מסמך שעדיין לא נחתם מופיע כפתור קישור (🔗) - לחיצה עליו מעתיקה קישור חתימה ציבורי ללוח; שלח אותו ללקוח (וואטסאפ/מייל) כדי שיוכל לחתום בלי להתחבר ל-CRM. לאחר החתימה התג יתעדכן ל"✍️ נחתם" עם שם החותם והתאריך.</li>
                                     </ul>
                                 </div>
 
@@ -1270,9 +1573,23 @@ $$;
                                     <ol style={{ margin: 0, paddingRight: '20px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
                                         <li>נווט אל דף <strong>"ניטור שרת"</strong> בסרגל הצד.</li>
                                         <li>בחלון העליון תוכל לראות תצוגה גרפית של משאבי שרת ה-Hetzner בזמן אמת (CPU, RAM, דיסק).</li>
-                                        <li>בלשונית הקונטיינרים מוצגת רשימת ה-Docker Containers הרצים (כמו N8N ו-PostgreSQL) עם אחוזי המשאבים שלהם וסטטוס פעילות ירוק (running).</li>
-                                        <li>בצד שמאל מופיע יומן התראות שרת המרכז חריגות או עומסי יתר. ניתן לסמן התראות כנקראות או לנקות את היומן.</li>
+                                        <li>הקונטיינרים מוצגים מקובצים לפי המחסנית/השירות שלהם ב-Coolify (למשל כל מה ששייך ל-n8n יחד), עם הדומיין הציבורי שלהם אם קיים - לא רשימה שטוחה של שמות container.</li>
+                                        <li>בצד שמאל מופיע יומן התראות שרת המרכז חריגות משאבים או קונטיינר שקרס/יצא. ניתן לסמן התראות כנקראות או לנקות את היומן.</li>
+                                        <li>התראות קריטיות (עומס חריג, קונטיינר שקרס) נשלחות גם לטלגרם תוך 2 דקות - לא רק מוצגות ביומן הזה.</li>
                                         <li>שים לב: הממשק הוא לקריאה בלבד (Read-Only) ללא כפתורי שליטה (כיבוי/הפעלה מחדש) למניעת השבתות שירות בשוגג.</li>
+                                    </ol>
+                                </div>
+
+                                {/* Step 6 */}
+                                <div style={{ paddingBottom: '8px' }}>
+                                    <h4 style={{ color: '#a78bfa', margin: '0 0 6px 0', fontSize: '14.5px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}><Cpu size={16}/> תכנון אוטומציות ללקוח חדש עם סוכן ה-AI</h4>
+                                    <ol style={{ margin: 0, paddingRight: '20px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
+                                        <li>אין צורך במפתח API בדפדפן — הסוכן פונה ל-Claude (Sonnet 5) דרך Webhook ייעודי ב-n8n (מפתח Anthropic מוגדר שם, לא ב-CRM).</li>
+                                        <li>נווט אל דף <strong>"סוכן תכנון (AI)"</strong> בסרגל הצד, ובחר את הלקוח מהרשימה (אופציונלי).</li>
+                                        <li>הדבק בשדה האפיון את סיכום השיחה עם הלקוח — <strong>במילים חופשיות</strong>, אין צורך בפורמט מיוחד.</li>
+                                        <li>לחץ על <strong>"הפעל את סוכן התכנון"</strong>. הסוכן יפיק תוכנית: פירוט האוטומציות (טריגר, זרימה, מערכות, סיווג בנייה ומורכבות), רשימת המשימות שאתה צריך לספק, ושאלות פתוחות.</li>
+                                        <li>סקור את התוצאה, ערוך את הכותרת ולחץ <strong>"שמור תוכנית לאישור"</strong>.</li>
+                                        <li>בהמשך, ברשימת התוכניות השמורות: סמן משימות שביצעת (פתיחת חשבונות, השגת מפתחות), ולחץ <strong>"אשר תוכנית"</strong> כשהיא מוכנה. תוכנית מאושרת היא מקור האמת שסוכני הבנייה וה-QA יעבדו ממנה בשלב הבא.</li>
                                     </ol>
                                 </div>
 

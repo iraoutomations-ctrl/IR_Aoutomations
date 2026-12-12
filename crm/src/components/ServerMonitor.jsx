@@ -307,6 +307,33 @@ const ResourceHistoryChart = ({ data, hoveredData, setHoveredData, timeframe, se
 };
 
 // --------------------------------------------------
+// Groups containers by their parent Coolify resource/stack (service_group),
+// e.g. an app together with its own postgres/redis sidecars, so the list
+// reads as "which services exist" instead of a flat pile of container names.
+// --------------------------------------------------
+const groupContainersByService = (containers) => {
+    const groups = new Map();
+    containers.forEach(container => {
+        // Older rows (or local mock data) may predate the service_group field -
+        // fall back to the container's own name so it still renders as its own group.
+        const groupName = container.service_group || container.name;
+        if (!groups.has(groupName)) {
+            groups.set(groupName, { name: groupName, containers: [], exposedUrl: null, isPlatform: groupName === 'Coolify Platform' });
+        }
+        const group = groups.get(groupName);
+        group.containers.push(container);
+        if (!group.exposedUrl && container.exposed_url) {
+            group.exposedUrl = container.exposed_url;
+        }
+    });
+    const result = Array.from(groups.values());
+    // Coolify's own control-plane containers (proxy, sentinel, its db/redis)
+    // are rarely what someone opening this page wants to check first.
+    result.sort((a, b) => (a.isPlatform === b.isPlatform) ? 0 : a.isPlatform ? 1 : -1);
+    return result;
+};
+
+// --------------------------------------------------
 // Main Component
 // --------------------------------------------------
 export default function ServerMonitor() {
@@ -561,73 +588,87 @@ export default function ServerMonitor() {
                         <Database size={18} className="text-violet" style={{ color: '#8b5cf6' }} />
                         <h2 style={{ fontSize: '16.5px', fontWeight: '700', color: 'var(--text-light)', margin: 0 }}>קונטיינרים מנוהלים (Coolify Stack)</h2>
                     </div>
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {containers.map(container => {
-                            const config = getStatusConfig(container.status);
-                            return (
-                                <div key={container.id} className="glass-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderRadius: '10px' }}>
-                                    
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                                        <div style={{ position: 'relative', width: '10px', height: '10px' }}>
-                                            <div style={{ 
-                                                width: '10px', 
-                                                height: '10px', 
-                                                borderRadius: '50%', 
-                                                backgroundColor: config.color,
-                                                boxShadow: `0 0 10px ${config.color}`
-                                            }} />
-                                            {config.pulse && (
-                                                <div className="ping" style={{ 
-                                                    position: 'absolute', 
-                                                    top: 0, left: 0, 
-                                                    width: '10px', height: '10px', 
-                                                    borderRadius: '50%', 
-                                                    border: `2px solid ${config.color}`,
-                                                    animation: 'ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite'
-                                                }} />
-                                            )}
-                                        </div>
-                                        <div>
-                                            <h3 style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-light)', margin: 0 }}>{container.name}</h3>
-                                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>מזהה: <code>{container.id}</code></span>
-                                        </div>
-                                    </div>
 
-                                    {container.cpu_percent > 0 || container.ram_bytes > 0 ? (
-                                        <div style={{ display: 'flex', gap: '20px', alignItems: 'center', fontSize: '12.5px' }}>
-                                            <div style={{ textAlign: 'center' }}>
-                                                <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--text-muted)' }}>מעבד</span>
-                                                <span style={{ fontWeight: '600', color: container.cpu_percent > 5 ? '#f59e0b' : 'var(--text-secondary)' }}>{container.cpu_percent.toFixed(1)}%</span>
-                                            </div>
-                                            <div style={{ textAlign: 'center' }}>
-                                                <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--text-muted)' }}>זיכרון</span>
-                                                <span style={{ fontWeight: '600', color: 'var(--text-secondary)' }}>{formatRam(container.ram_bytes)}</span>
-                                            </div>
-                                            <div style={{ borderRight: '1px solid var(--border-color)', height: '24px', paddingLeft: '12px' }} />
-                                        </div>
-                                    ) : (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <div style={{ 
-                                                fontSize: '11px', 
-                                                fontWeight: '600',
-                                                color: config.color, 
-                                                background: `${config.color}15`, 
-                                                padding: '4px 10px', 
-                                                borderRadius: '5px', 
-                                                border: `1px solid ${config.color}30` 
-                                            }}>
-                                                {config.label}
-                                            </div>
-                                            <div style={{ borderRight: '1px solid var(--border-color)', height: '24px', paddingLeft: '12px' }} />
-                                        </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                        {groupContainersByService(containers).map(group => (
+                            <div key={group.name}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', paddingRight: '4px' }}>
+                                    <h3 style={{ fontSize: '13px', fontWeight: '700', color: group.isPlatform ? 'var(--text-muted)' : '#a78bfa', margin: 0 }}>
+                                        {group.name}
+                                    </h3>
+                                    {group.exposedUrl && (
+                                        <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', background: 'rgba(255,255,255,0.04)', padding: '2px 8px', borderRadius: '10px' }}>
+                                            {group.exposedUrl}
+                                        </span>
                                     )}
-
-
-                                    
                                 </div>
-                            );
-                        })}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                    {group.containers.map(container => {
+                                        const config = getStatusConfig(container.status);
+                                        return (
+                                            <div key={container.id} className="glass-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderRadius: '10px' }}>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                                                    <div style={{ position: 'relative', width: '10px', height: '10px' }}>
+                                                        <div style={{
+                                                            width: '10px',
+                                                            height: '10px',
+                                                            borderRadius: '50%',
+                                                            backgroundColor: config.color,
+                                                            boxShadow: `0 0 10px ${config.color}`
+                                                        }} />
+                                                        {config.pulse && (
+                                                            <div className="ping" style={{
+                                                                position: 'absolute',
+                                                                top: 0, left: 0,
+                                                                width: '10px', height: '10px',
+                                                                borderRadius: '50%',
+                                                                border: `2px solid ${config.color}`,
+                                                                animation: 'ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite'
+                                                            }} />
+                                                        )}
+                                                    </div>
+                                                    <div>
+                                                        <h4 style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-light)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                            {container.service_role || container.name}
+                                                            {container.service_role && (
+                                                                <span style={{ fontSize: '10px', fontWeight: '500', color: 'var(--text-muted)' }}>({container.name})</span>
+                                                            )}
+                                                        </h4>
+                                                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>מזהה: <code>{container.id}</code></span>
+                                                    </div>
+                                                </div>
+
+                                                {container.cpu_percent > 0 || container.ram_bytes > 0 ? (
+                                                    <div style={{ display: 'flex', gap: '20px', alignItems: 'center', fontSize: '12.5px' }}>
+                                                        <div style={{ textAlign: 'center' }}>
+                                                            <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--text-muted)' }}>מעבד</span>
+                                                            <span style={{ fontWeight: '600', color: container.cpu_percent > 5 ? '#f59e0b' : 'var(--text-secondary)' }}>{container.cpu_percent.toFixed(1)}%</span>
+                                                        </div>
+                                                        <div style={{ textAlign: 'center' }}>
+                                                            <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--text-muted)' }}>זיכרון</span>
+                                                            <span style={{ fontWeight: '600', color: 'var(--text-secondary)' }}>{formatRam(container.ram_bytes)}</span>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div style={{
+                                                        fontSize: '11px',
+                                                        fontWeight: '600',
+                                                        color: config.color,
+                                                        background: `${config.color}15`,
+                                                        padding: '4px 10px',
+                                                        borderRadius: '5px',
+                                                        border: `1px solid ${config.color}30`
+                                                    }}>
+                                                        {config.label}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
 

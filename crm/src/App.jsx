@@ -12,10 +12,18 @@ import Documentation from './components/Documentation';
 import Roadmap from './components/Roadmap';
 import ServerMonitor from './components/ServerMonitor';
 import DatabaseMonitor from './components/DatabaseMonitor';
+import BillingReport from './components/BillingReport';
+import PlannerAgent from './components/PlannerAgent';
 import Auth from './components/Auth';
+import SignDocument from './components/SignDocument';
 import { db } from './services/db';
 
 export default function App() {
+    // Public document-signing link (?sign=<token>) - the client signing a
+    // contract is never logged into the CRM. Read once; all hooks below must
+    // still run unconditionally on every render regardless of this value.
+    const [signToken] = useState(() => new URLSearchParams(window.location.search).get('sign'));
+
     const [user, setUser] = useState(null);
     const [authLoading, setAuthLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('dashboard');
@@ -210,12 +218,20 @@ export default function App() {
                 return <ServerMonitor />;
             case 'database_monitor':
                 return <DatabaseMonitor />;
+            case 'billing':
+                return <BillingReport />;
+            case 'planner':
+                return <PlannerAgent />;
             case 'settings':
                 return <Settings />;
             default:
                 return <Dashboard onSelectLead={handleSelectLead} activeTab={activeTab} alerts={alerts} />;
         }
     };
+
+    if (signToken) {
+        return <SignDocument token={signToken} />;
+    }
 
     if (authLoading) {
         return (
